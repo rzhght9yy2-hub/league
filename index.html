@@ -103,6 +103,38 @@ function summary(){
   const c=S.m.filter(g=>g.x!==''&&g.y!=='').length;
   $('sum').textContent=`اللاعبون: ${S.p.length}، المباريات الملعوبة: ${c} من ${S.m.length}`;
 }
+let due='';
+const played=g=>g.x!==''&&g.y!=='';
+const current=()=>{const g=S.m.find(g=>!played(g));return g?g.r:0};
+const lastDone=()=>Math.max(0,...[...new Set(S.m.map(g=>g.r))].filter(r=>S.m.every(g=>g.r!==r||played(g))));
+function wa(label,build){
+  const a=el('a',label,'share');a.href='#';a.target='_blank';a.rel='noopener';
+  a.onclick=e=>{const t=build();if(!t){e.preventDefault();return}a.href='https://wa.me/?text='+encodeURIComponent(t+'\n'+location.href.split('#')[0])};
+  return a;
+}
+function call(head){
+  const r=current();if(!r){note('انتهت كل المباريات.');return''}
+  return [`⚽ الجولة ${r} — ${head}`,...S.m.filter(g=>g.r===r&&!played(g)).map(g=>`${g.h} × ${g.a}`),due?'⏰ آخر مهلة: '+due:'','من يتأخر يخسر 3:0'].filter(Boolean).join('\n');
+}
+function results(){
+  const r=lastDone();if(!r){note('لم تكتمل أي جولة بعد.');return''}
+  return [`✅ نتائج الجولة ${r}`,...S.m.filter(g=>g.r===r).map(g=>`${g.h} ${g.x} - ${g.y} ${g.a}`),'','الترتيب:',...table().map((s,i)=>`${i+1}. ${s.n}: ${s.S}`)].join('\n');
+}
+function panel(){
+  const d=el('div',null,'champ'),i=el('input');i.value=due;i.placeholder='آخر مهلة، مثلا 10:00';i.oninput=()=>due=i.value;
+  const row=el('div',null,'row');row.append(i);
+  d.append(el('h2','لوحة المشرف — الجولة الحالية: '+(current()||'انتهت')),row,wa('📢 أعلن الجولة',()=>call('العبوا الآن')),wa('⏳ ذكّر المتأخرين',()=>call('في انتظاركم')),wa('✅ أرسل نتائج آخر جولة',results));
+  return d;
+}
+function late(g){
+  const row=el('div',null,'row');
+  [[g.h,'0','3'],[g.a,'3','0']].forEach(([n,x,y])=>{
+    const b=el('button','تأخر '+n);b.style.flex='1';let sure=false;
+    b.onclick=()=>{if(!sure){sure=true;b.textContent='تأكيد خسارة '+n+' 3:0';return}g.x=x;g.y=y;save();draw()};
+    row.append(b);
+  });
+  return row;
+}
 function draw(){
   nav.replaceChildren(...['اللاعبون','المباريات','الترتيب','الأبطال'].map((n,i)=>{const b=el('button',n,i===tab?'on':'');b.onclick=()=>{tab=i;armed=false;draw()};return b}));
   summary();
@@ -133,6 +165,7 @@ function draw(){
     }
   }else if(tab===1){
     if(!S.m.length)view.append(el('p','ابدأ الدوري من صفحة اللاعبين.'));
+    if(admin&&S.m.length)view.append(panel());
     let r=0;
     S.m.forEach(g=>{
       if(g.r!==r){r=g.r;view.append(el('h2','الجولة '+r))}
@@ -141,6 +174,7 @@ function draw(){
         i.onchange=()=>{g[k]=i.value===''?'':String(Math.min(99,Math.max(0,parseInt(i.value)||0)));i.value=g[k];summary();save()};return i};
       d.append(el('span',g.h),inp('x',g.h),inp('y',g.a),el('span',g.a));
       view.append(d);
+      if(admin&&!played(g))view.append(late(g));
     });
   }else if(tab===3){
     if(!S.arc.length)view.append(el('p','يظهر هنا أبطال الدوريات السابقة.'));
