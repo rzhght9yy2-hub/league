@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>دوري eFootball</title>
+<meta name="claude:search" content="تطبيق لتنظيم دوري eFootball بين الأصدقاء. يضيف المستخدم اللاعبين، ويولد جدول المباريات، ويسجل النتائج، فيتحدث الترتيب تلقائيا.">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;color-scheme:light;--bg:#eef4ef;--card:#fff;--ink:#0d2b1d;--mute:#557063;--line:#cfdcd3;--pitch:#11663f;--on:#fff;--gold:#ffd23f;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#08170f;--card:#10261a;--ink:#e6f2ea;--mute:#93ae9f;--line:#234232;--pitch:#1b8a57}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#08170f;--card:#10261a;--ink:#e6f2ea;--mute:#93ae9f;--line:#234232;--pitch:#1b8a57}
+*{box-sizing:inherit;margin:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{background:var(--bg);color:var(--ink);font-family:Cairo,Tahoma,sans-serif}
+main{max-width:620px;margin:auto;padding:14px}
+header{background:var(--pitch);color:var(--on);border-radius:14px;padding:18px;border-bottom:5px solid var(--gold)}
+h1{font-size:1.7rem;font-weight:900}
+nav{display:flex;gap:6px;margin:12px 0}
+button,input{font:inherit;border-radius:9px;border:1px solid var(--line);padding:8px 12px;background:var(--card);color:var(--ink)}
+button{cursor:pointer;font-weight:700}
+nav button{flex:1}
+.on,.go{background:var(--pitch);color:var(--on);border-color:var(--pitch)}
+.row{display:flex;gap:6px;margin-bottom:10px}
+.row input{flex:1;min-width:0}
+.item{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:6px}
+.item span{flex:1;overflow-wrap:anywhere}
+.item input{width:48px;text-align:center;padding:6px}
+.wrap{overflow-x:auto;background:var(--card);border-radius:10px;border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;text-align:center;font-size:.9rem}
+th,td{padding:8px 5px;border-bottom:1px solid var(--line)}
+tbody tr:first-child{background:color-mix(in srgb,var(--gold) 25%,transparent);font-weight:700}
+p{color:var(--mute);margin:10px 0}
+h2{font-size:1rem;margin:14px 0 6px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><h1>🏆 دوري eFootball</h1><div id="sum"></div></header>
+<p id="note" role="status"></p>
+<nav></nav>
+<section id="view"></section>
+<form id="login" hidden><h2>دخول المنظّم</h2><div class="row"><input id="em" type="email" placeholder="البريد" required></div><div class="row"><input id="pw" type="password" placeholder="كلمة السر" required><button class="go">دخول</button></div></form>
+<p><button id="adm">دخول المنظّم</button></p>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+firebase.initializeApp({
+  apiKey:"AIzaSyAp-0VRvsWFs_XocA79t9vrmeOmLSnkRWU",
+  authDomain:"efootball-league-6d380.firebaseapp.com",
+  databaseURL:"https://efootball-league-6d380-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId:"efootball-league-6d380",
+  appId:"1:754057536475:web:f67dace9bc8bdb78ef3dfe"
+});
+const ref=firebase.database().ref('league'),auth=firebase.auth(),$=id=>document.getElementById(id);
+let S={p:[],m:[]},tab=2,armed=false,admin=false,ready=false;
+const el=(t,txt,c)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(c)e.className=c;return e};
+const view=$('view'),nav=document.querySelector('nav');
+const note=t=>$('note').textContent=t;
+const save=()=>ref.set(S).then(()=>note('')).catch(()=>note('لم يُحفظ: هذا الحساب لا يملك صلاحية الكتابة.'));
+function fixtures(){
+  const a=S.p.slice();if(a.length%2)a.push(null);
+  const n=a.length,m=[];
+  for(let r=0;r<n-1;r++){
+    for(let i=0;i<n/2;i++){
+      const h=a[i],w=a[n-1-i];
+      if(h!==null&&w!==null)m.push({r:r+1,h:r%2?w:h,a:r%2?h:w,x:'',y:''});
+    }
+    a.splice(1,0,a.pop());
+  }
+  S.m=m;
+}
+function table(){
+  const t=new Map(S.p.map(n=>[n,{n,P:0,W:0,D:0,L:0,F:0,A:0,S:0}]));
+  for(const g of S.m){
+    if(g.x===''||g.y==='')continue;
+    for(const [n,f,a] of [[g.h,+g.x,+g.y],[g.a,+g.y,+g.x]]){
+      const s=t.get(n);s.P++;s.F+=f;s.A+=a;
+      if(f>a){s.W++;s.S+=3}else if(f===a){s.D++;s.S++}else s.L++;
+    }
+  }
+  return [...t.values()].sort((a,b)=>b.S-a.S||(b.F-b.A)-(a.F-a.A)||b.F-a.F);
+}
+function summary(){
+  const c=S.m.filter(g=>g.x!==''&&g.y!=='').length;
+  $('sum').textContent=`اللاعبون: ${S.p.length}، المباريات الملعوبة: ${c} من ${S.m.length}`;
+}
+function draw(){
+  nav.replaceChildren(...['اللاعبون','المباريات','الترتيب'].map((n,i)=>{const b=el('button',n,i===tab?'on':'');b.onclick=()=>{tab=i;armed=false;draw()};return b}));
+  summary();
+  view.replaceChildren();
+  if(!ready){view.append(el('p','جارٍ تحميل الدوري…'));return}
+  if(tab===0){
+    if(admin&&!S.m.length){
+      const f=el('form',null,'row'),i=el('input');i.placeholder='اسم اللاعب أو الفريق';i.maxLength=30;
+      f.append(i,el('button','إضافة','go'));
+      f.onsubmit=e=>{e.preventDefault();const v=i.value.trim();if(v&&!S.p.includes(v)){S.p.push(v);save();draw();view.querySelector('input').focus()}};
+      view.append(f);
+    }
+    S.p.forEach((n,k)=>{
+      const d=el('div',null,'item');d.append(el('span',n));
+      if(admin&&!S.m.length){const x=el('button','حذف');x.onclick=()=>{S.p.splice(k,1);save();draw()};d.append(x)}
+      view.append(d);
+    });
+    if(admin&&!S.m.length){
+      const b=el('button','ابدأ الدوري','go');b.disabled=S.p.length<2;
+      b.onclick=()=>{fixtures();tab=1;save();draw()};
+      view.append(b,el('p','أضف لاعبين على الأقل ثم ابدأ. كل لاعب يواجه الآخرين مرة واحدة.'));
+    }else if(admin){
+      const b=el('button',armed?'اضغط مرة أخرى لمسح كل شيء':'دوري جديد');
+      b.onclick=()=>{if(armed){S={p:[],m:[]};save()}armed=!armed;draw()};
+      view.append(b);
+    }
+  }else if(tab===1){
+    if(!S.m.length)view.append(el('p','ابدأ الدوري من صفحة اللاعبين.'));
+    let r=0;
+    S.m.forEach(g=>{
+      if(g.r!==r){r=g.r;view.append(el('h2','الجولة '+r))}
+      const d=el('div',null,'item');
+      const inp=(k,who)=>{const i=el('input');i.type='number';i.disabled=!admin;i.min=0;i.max=99;i.value=g[k];i.setAttribute('aria-label','أهداف '+who);
+        i.onchange=()=>{g[k]=i.value===''?'':String(Math.min(99,Math.max(0,parseInt(i.value)||0)));i.value=g[k];summary();save()};return i};
+      d.append(el('span',g.h),inp('x',g.h),inp('y',g.a),el('span',g.a));
+      view.append(d);
+    });
+  }else{
+    const t=el('table'),h=el('tr');
+    ['#','اللاعب','لعب','ف','ت','خ','له','عليه','+/-','نقاط'].forEach(c=>h.append(el('th',c)));
+    const head=el('thead'),body=el('tbody');head.append(h);
+    table().forEach((s,i)=>{const tr=el('tr');[i+1,s.n,s.P,s.W,s.D,s.L,s.F,s.A,s.F-s.A,s.S].forEach(c=>{const td=el('td',c);td.dir='auto';tr.append(td)});body.append(tr)});
+    t.append(head,body);const w=el('div',null,'wrap');w.append(t);view.append(w);
+    if(!S.p.length)view.append(el('p','أضف اللاعبين ليظهر الترتيب.'));
+  }
+}
+ref.on('value',d=>{
+  const v=d.val()||{};S={p:v.p||[],m:v.m||[]};ready=true;
+  if(document.activeElement&&document.activeElement.type==='number'){summary();return}
+  draw();
+},()=>note('تعذّر تحميل الدوري. تحقق من قواعد قاعدة البيانات.'));
+auth.onAuthStateChanged(u=>{admin=!!u;$('adm').textContent=u?'خروج المنظّم':'دخول المنظّم';$('login').hidden=true;draw()});
+$('adm').onclick=()=>{if(admin)auth.signOut();else $('login').hidden=!$('login').hidden};
+$('login').onsubmit=e=>{e.preventDefault();auth.signInWithEmailAndPassword($('em').value.trim(),$('pw').value).then(()=>note('')).catch(()=>note('البريد أو كلمة السر غير صحيحة.'))};
+draw();
+</script>
+</body>
+</html>
