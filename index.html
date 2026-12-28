@@ -43,6 +43,7 @@ h2{font-size:1rem;margin:14px 0 6px}
 <main>
 <header><h1>🏆 دوري eFootball</h1><div id="sum"></div></header>
 <p id="note" role="status"></p>
+<div id="leagues" class="row"></div>
 <nav></nav>
 <section id="view"></section>
 <form id="login" hidden><h2>دخول المنظّم</h2><div class="row"><input id="em" type="email" placeholder="البريد" required></div><div class="row"><input id="pw" type="password" placeholder="كلمة السر" required><button class="go">دخول</button></div></form>
@@ -64,7 +65,10 @@ let dbl=false,S={p:[],m:[],arc:[]},tab=2,armed=false,admin=false,ready=false;
 const el=(t,txt,c)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(c)e.className=c;return e};
 const view=$('view'),nav=document.querySelector('nav');
 const note=t=>$('note').textContent=t;
-const save=()=>ref.set(S).then(()=>note('')).catch(()=>note('لم يُحفظ: هذا الحساب لا يملك صلاحية الكتابة.'));
+let data={},slot=location.hash==='#d2'?1:0;
+const pick=()=>{const l=(slot?data.b:data)||{};S={p:l.p||[],m:l.m||[],arc:data.arc||[]}};
+const link=()=>location.href.split('#')[0]+(slot?'#d2':'');
+const save=()=>ref.update(slot?{'b/p':S.p,'b/m':S.m,arc:S.arc}:{p:S.p,m:S.m,arc:S.arc}).then(()=>note('')).catch(()=>note('لم يُحفظ: هذا الحساب لا يملك صلاحية الكتابة.'));
 function fixtures(){
   const a=S.p.slice();if(a.length%2)a.push(null);
   const n=a.length,m=[];
@@ -109,16 +113,16 @@ const current=()=>{const g=S.m.find(g=>!played(g));return g?g.r:0};
 const lastDone=()=>Math.max(0,...[...new Set(S.m.map(g=>g.r))].filter(r=>S.m.every(g=>g.r!==r||played(g))));
 function wa(label,build){
   const a=el('a',label,'share');a.href='#';a.target='_blank';a.rel='noopener';
-  a.onclick=e=>{const t=build();if(!t){e.preventDefault();return}a.href='https://wa.me/?text='+encodeURIComponent(t+'\n'+location.href.split('#')[0])};
+  a.onclick=e=>{const t=build();if(!t){e.preventDefault();return}a.href='https://wa.me/?text='+encodeURIComponent(t+'\n'+link())};
   return a;
 }
 function call(head){
   const r=current();if(!r){note('انتهت كل المباريات.');return''}
-  return [`⚽ الجولة ${r} — ${head}`,...S.m.filter(g=>g.r===r&&!played(g)).map(g=>`${g.h} × ${g.a}`),due?'⏰ آخر مهلة: '+due:'','من يتأخر يخسر 3:0'].filter(Boolean).join('\n');
+  return [`⚽ الدوري ${slot+1} — الجولة ${r} — ${head}`,...S.m.filter(g=>g.r===r&&!played(g)).map(g=>`${g.h} × ${g.a}`),due?'⏰ آخر مهلة: '+due:'','من يتأخر يخسر 3:0'].filter(Boolean).join('\n');
 }
 function results(){
   const r=lastDone();if(!r){note('لم تكتمل أي جولة بعد.');return''}
-  return [`✅ نتائج الجولة ${r}`,...S.m.filter(g=>g.r===r).map(g=>`${g.h} ${g.x} - ${g.y} ${g.a}`),'','الترتيب:',...table().map((s,i)=>`${i+1}. ${s.n}: ${s.S}`)].join('\n');
+  return [`✅ الدوري ${slot+1} — نتائج الجولة ${r}`,...S.m.filter(g=>g.r===r).map(g=>`${g.h} ${g.x} - ${g.y} ${g.a}`),'','الترتيب:',...table().map((s,i)=>`${i+1}. ${s.n}: ${s.S}`)].join('\n');
 }
 function panel(){
   const d=el('div',null,'champ'),i=el('input');i.value=due;i.placeholder='آخر مهلة، مثلا 10:00';i.oninput=()=>due=i.value;
@@ -138,6 +142,8 @@ function late(g){
 function draw(){
   nav.replaceChildren(...['اللاعبون','المباريات','الترتيب','الأبطال'].map((n,i)=>{const b=el('button',n,i===tab?'on':'');b.onclick=()=>{tab=i;armed=false;draw()};return b}));
   summary();
+  $('leagues').replaceChildren(...[0,1].map(i=>{const b=el('button','الدوري '+(i+1),i===slot?'on':'');b.style.flex='1';
+    b.onclick=()=>{slot=i;armed=false;due='';note('');history.replaceState(null,'',i?'#d2':'#d1');if(ready)pick();draw()};return b}));
   view.replaceChildren();
   if(!ready){view.append(el('p','جارٍ تحميل الدوري…'));return}
   if(tab===0){
@@ -192,13 +198,13 @@ function draw(){
     if(!S.p.length)view.append(el('p','أضف اللاعبين ليظهر الترتيب.'));
     else{
       const a=el('a','مشاركة في واتساب','share');a.target='_blank';a.rel='noopener';
-      const txt=['🏆 ترتيب دوري eFootball',...table().map((s,i)=>`${i+1}. ${s.n}: ${s.S} نقطة (لعب ${s.P})`),location.href.split('#')[0]].join('\n');
+      const txt=[`🏆 ترتيب الدوري ${slot+1}`,...table().map((s,i)=>`${i+1}. ${s.n}: ${s.S} نقطة (لعب ${s.P})`),link()].join('\n');
       a.href='https://wa.me/?text='+encodeURIComponent(txt);view.append(a);
     }
   }
 }
 ref.on('value',d=>{
-  const v=d.val()||{};S={p:v.p||[],m:v.m||[],arc:v.arc||[]};ready=true;
+  data=d.val()||{};pick();ready=true;
   if(document.activeElement&&document.activeElement.type==='number'){summary();return}
   draw();
 },()=>note('تعذّر تحميل الدوري. تحقق من قواعد قاعدة البيانات.'));
